@@ -19,6 +19,7 @@ import type { NFSExport } from "@/tabs/nfs/data-types";
 import NFSExportListView from "@/tabs/nfs/ui/NFSExportListView.vue";
 
 import SystemdServiceCard from "@/common/ui/SystemdServiceCard.vue";
+import { checkFirewallPortsOpen } from "@/common/firewall-check";
 import type { ShareDefinition } from "@/common/share-common";
 import { okAsync, ResultAsync } from "neverthrow";
 
@@ -47,6 +48,13 @@ const [nfsExports, refetchNFSExports] = computedResult<NFSExport[]>(
 );
 
 const pollSystemdService = ref(true);
+
+checkFirewallPortsOpen({
+  serviceLabel: "NFS",
+  firewalldServices: ["nfs"],
+  ufwAppProfiles: [],
+  ports: [{ port: 2049, protocol: "tcp" }],
+});
 
 const pauseSystemdServicePolling = <TArgs, TResult, TErr>(
   action: (...args: TArgs[]) => ResultAsync<TResult, TErr>

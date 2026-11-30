@@ -29,6 +29,7 @@
             "libc-bin",
             "systemd",
             "nfs-kernel-server",
+            "samba",
             "samba-common-bin",
             "python3-botocore"
         ],
@@ -43,6 +44,7 @@
             "glibc-common",
             "systemd",
             "nfs-utils",
+            "samba",
             "samba-common-tools",
             "python3-botocore"
         ]

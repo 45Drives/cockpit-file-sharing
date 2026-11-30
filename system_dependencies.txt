@@ -4,13 +4,16 @@ commands:
 systemctl
 exportfs
 net
+smbd
 
 RHEL 8:
 systemd - systemctl
 nfs-utils - exportfs
 samba-common-tools - net
+samba - smbd
 
 Ubuntu Focal:
 systemd - systemctl
 nfs-kernel-server - exportfs
 samba-common-bin - net
+samba - smbd

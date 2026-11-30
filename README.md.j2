@@ -90,6 +90,7 @@ iproute2
 libc-bin
 systemd
 nfs-kernel-server
+samba
 samba-common-bin
 # RHEL-like
 cockpit-bridge
@@ -101,6 +102,7 @@ iproute
 glibc-common
 systemd
 nfs-utils
+samba
 samba-common-tools
 ```
 2. Install Build Dependencies
