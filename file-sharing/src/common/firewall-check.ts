@@ -72,6 +72,29 @@ const jumpToFirewallSettings = () => {
   );
 };
 
+type FirewallBackend = "firewalld" | "ufw";
+
+const buildFixHint = (backend: FirewallBackend, opts: FirewallCheckOptions): string => {
+  if (backend === "firewalld") {
+    const fixes: string[] = [];
+    const [firewalldService] = opts.firewalldServices;
+    if (firewalldService) {
+      fixes.push(`firewall-cmd --permanent --add-service=${firewalldService}`);
+    }
+    fixes.push(
+      ...opts.ports.map(({ port, protocol }) => `firewall-cmd --permanent --add-port=${port}/${protocol}`)
+    );
+    return `${fixes.join("\n  or: ")}\nthen: firewall-cmd --reload`;
+  }
+  const fixes: string[] = [];
+  const [ufwAppProfile] = opts.ufwAppProfiles;
+  if (ufwAppProfile) {
+    fixes.push(`ufw allow ${ufwAppProfile}`);
+  }
+  fixes.push(...opts.ports.map(({ port, protocol }) => `ufw allow ${port}/${protocol}`));
+  return fixes.join("\n  or: ");
+};
+
 /**
  * Check whether the active system firewall (firewalld or ufw) allows the given
  * service/ports, pushing a persistent warning notification when blocked.
@@ -83,25 +106,45 @@ export function checkFirewallPortsOpen(
   const _ = cockpit.gettext;
   const server = opts.server ?? defaultServer;
   return checkFirewalld(server, opts)
-    .andThen((state) => (state === "inactive" ? checkUfw(server, opts) : okAsync(state)))
-    .map((state) => {
+    .andThen((state): ResultAsync<{ backend: FirewallBackend; state: FirewallState }, never> =>
+      state === "inactive"
+        ? checkUfw(server, opts).map((ufwState) => ({ backend: "ufw" as const, state: ufwState }))
+        : okAsync({ backend: "firewalld" as const, state })
+    )
+    .map(({ backend, state }) => {
       activeWarnings.get(opts.serviceLabel)?.remove();
       activeWarnings.delete(opts.serviceLabel);
       if (state === "blocked") {
         const portList = opts.ports.map(({ port, protocol }) => `${port}/${protocol}`).join(", ");
-        const notification = pushNotification(
-          new Notification(
-            `${opts.serviceLabel} ` + _("ports may be blocked by the firewall"),
-            _("The system firewall is active and does not appear to allow") +
-              ` ${portList}. ` +
-              _(
-                "Clients may not be able to connect until these ports are opened in your firewall settings."
-              ),
-            "warning",
-            "never"
-          ).addAction(_("Firewall Settings"), () => jumpToFirewallSettings(), false)
+        const [firewalldService] = opts.firewalldServices;
+        const uiHint =
+          backend === "firewalld" && firewalldService
+            ? _("To fix: click 'Firewall Settings' below, then 'Add services' on your active zone and search for") +
+              ` '${firewalldService}'.\n\n` +
+              _("Or run as root:")
+            : _("To fix, run as root:");
+        const notification = new Notification(
+          `${opts.serviceLabel} ` + _("ports may be blocked by the firewall"),
+          _("The system firewall") +
+            ` (${backend}) ` +
+            _("is active and does not appear to allow") +
+            ` ${portList}. ` +
+            _("Clients may not be able to connect.") +
+            "\n\n" +
+            uiHint +
+            `\n  ${buildFixHint(backend, opts)}\n\n` +
+            _("Then click 'Check again' below."),
+          "warning",
+          "never"
         );
-        activeWarnings.set(opts.serviceLabel, notification);
+        if (backend === "firewalld") {
+          // Cockpit's Firewall page only manages firewalld
+          notification.addAction(_("Firewall Settings"), () => jumpToFirewallSettings(), false);
+        }
+        notification.addAction(_("Check again"), async () => {
+          await checkFirewallPortsOpen(opts);
+        });
+        activeWarnings.set(opts.serviceLabel, pushNotification(notification));
       }
       return state;
     });
