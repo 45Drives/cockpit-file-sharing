@@ -105,6 +105,8 @@ ifndef DESTDIR
 endif
 endif
 
+REMOTE_RSYNC_FLAGS=--no-p --no-o --no-g --omit-dir-times -E
+
 install-remote : SSH=ssh $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST)
 
 plugin-install-% plugin-install-local-% plugin-install-remote-%:
@@ -114,8 +116,8 @@ plugin-install-% plugin-install-local-% plugin-install-remote-%:
 	@echo
 	@echo Copying files
 	@test -z "$(SSH)" && \
-		cp -af $*/dist/* $(DESTDIR)$(INSTALL_PREFIX)/$*$(INSTALL_SUFFIX) || \
-		rsync -avh $*/dist/* $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)$(INSTALL_PREFIX)/$*$(INSTALL_SUFFIX)
+		sh -c 'umask 022; cp -rf --no-preserve=ownership,context "$$1"/dist/* "$$2"' _ "$*" "$(DESTDIR)$(INSTALL_PREFIX)/$*$(INSTALL_SUFFIX)" || \
+		rsync -avh $(REMOTE_RSYNC_FLAGS) $*/dist/* $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)$(INSTALL_PREFIX)/$*$(INSTALL_SUFFIX)
 
 	@echo -e $(call greentext,Done installing $*)
 	@echo
@@ -138,13 +140,13 @@ plugin-install-remote-% : REMOTE_TEST_HOME=$(shell ssh $(REMOTE_TEST_USER)@$(REM
 plugin-install-remote-% : PYTHON_VENV_SETUP=$(REMOTE_TEST_HOME)/.local/share/cockpit/$*-test/venv
 
 system-files-install:
-	-cp -af system_files/* $(DESTDIR)/
+	-sh -c 'umask 022; if [ -d system_files ]; then cp -rf --no-preserve=ownership,context system_files/. "$(DESTDIR)/"; fi'
 
 system-files-install-local:
-	-cp -af system_files/* $(DESTDIR)/
+	-sh -c 'umask 022; if [ -d system_files ]; then cp -rf --no-preserve=ownership,context system_files/. "$(DESTDIR)/"; fi'
 
 system-files-install-remote:
-	-rsync -avh system_files/* $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)/
+	-rsync -avh $(REMOTE_RSYNC_FLAGS) system_files/* $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)/
 
 package-generic: default
 	PKG_NAME="$$(jq -r '[ .name, .version ] | join("_")' ./manifest.json)"'_generic' && \
